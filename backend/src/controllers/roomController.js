@@ -1,5 +1,7 @@
+import Booking from "../models/Booking.js";
 import mongoose from "mongoose";
 import Room from "../models/Room.js";
+
 
 // GET all rooms
 export const getRooms = async (req, res, next) => {
@@ -54,6 +56,34 @@ export const createRoom = async (req, res, next) => {
   try {
     const { name, location, capacity, features } = req.body;
 
+    // changed by raymond
+// validate room data before attempting to save
+if (
+  !name ||
+  !location ||
+  capacity === undefined ||
+  capacity === null
+) {
+  return res.status(400).json({
+    success: false,
+    message: "name, location, and capacity are required",
+  });
+}
+
+if (typeof name !== "string" || typeof location !== "string") {
+  return res.status(400).json({
+    success: false,
+    message: "name and location must be strings",
+  });
+}
+
+if (Number(capacity) < 1) {
+  return res.status(400).json({
+    success: false,
+    message: "Capacity must be at least 1",
+  });
+}
+
     const room = new Room({ name, location, capacity, features });
     const savedRoom = await room.save();
 
@@ -87,6 +117,35 @@ export const updateRoom = async (req, res, next) => {
     }
 
     const { name, location, capacity, features } = req.body;
+
+
+      // changed by raymond
+// validate updated room data before attempting to save
+if (
+  !name ||
+  !location ||
+  capacity === undefined ||
+  capacity === null
+) {
+  return res.status(400).json({
+    success: false,
+    message: "name, location, and capacity are required",
+  });
+}
+
+if (typeof name !== "string" || typeof location !== "string") {
+  return res.status(400).json({
+    success: false,
+    message: "name and location must be strings",
+  });
+}
+
+if (Number(capacity) < 1) {
+  return res.status(400).json({
+    success: false,
+    message: "Capacity must be at least 1",
+  });
+}
 
     // new: true -> return the room AFTER the update
     // runValidators: true -> check the schema rules on update too
@@ -130,6 +189,18 @@ export const deleteRoom = async (req, res, next) => {
         message: "Invalid room ID",
       });
     }
+
+    // changed by raymond
+// prevent deleting rooms that still have bookings
+const relatedBookings = await Booking.findOne({ roomId: id });
+
+if (relatedBookings) {
+  return res.status(409).json({
+    success: false,
+    message:
+      "Cannot delete room because it still has associated bookings",
+  });
+}
 
     const deletedRoom = await Room.findByIdAndDelete(id);
 
