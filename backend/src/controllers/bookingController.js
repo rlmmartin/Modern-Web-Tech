@@ -1,75 +1,50 @@
 import mongoose from "mongoose";
-import Booking from "../models/Booking.js";
-import Room from "../models/Room.js";
+import Booking, { BOOKING_STATUSES } from "../models/Booking.js";
+import {
+  sendError,
+  getValidationMessages,
+  isEmptyBody,
+  validateBookingInput,
+  checkRoomAndOverlap,
+} from "../utils/bookingValidation.js";
 
-// Helper - check the times and the room before saving a booking
-// Returns an error object { status, message } or null if everything is ok
-const checkBooking = async ({ roomId, startTime, endTime }, bookingId = null) => {
-  if (!mongoose.isValidObjectId(roomId)) {
-    return { status: 400, message: "Invalid room ID" };
-  }
-
-  const start = new Date(startTime);
-  const end = new Date(endTime);
-
-  if (isNaN(start.getTime()) || isNaN(end.getTime())) {
-    return { status: 400, message: "startTime and endTime must be valid dates" };
-  }
-
-  if (start >= end) {
-    return { status: 400, message: "endTime must be after startTime" };
-  }
-
-  // The room has to exist
-  const room = await Room.findById(roomId);
-  if (!room) {
-    return { status: 404, message: "Room not found" };
-  }
-
-  // No double booking: same room, times overlap, still confirmed
-  const overlap = await Booking.findOne({
-    _id: { $ne: bookingId }, // skip this booking when updating
-    roomId,
-    status: "confirmed",
-    startTime: { $lt: end },
-    endTime: { $gt: start },
-  });
-
-  if (overlap) {
-    return { status: 409, message: "This room is already booked for that time" };
-  }
-
-  return null;
-};
+// room info the frontend needs when it shows a booking
+const ROOM_FIELDS = "name location capacity";
 
 // GET all bookings
-// Optional filters: /api/bookings?roomId=...  or  ?studentEmail=...
+// Optional filters: /api/bookings?roomId=...&studentEmail=...&status=confirmed
 export const getBookings = async (req, res, next) => {
   try {
     const filter = {};
+    const { roomId, studentEmail, status } = req.query;
 
-    if (req.query.roomId) {
-      if (!mongoose.isValidObjectId(req.query.roomId)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid room ID",
-        });
+    if (roomId) {
+      if (!mongoose.isValidObjectId(roomId)) {
+        return sendError(res, 400, "Invalid room ID");
       }
-      filter.roomId = req.query.roomId;
+      filter.roomId = roomId;
     }
 
-    if (req.query.studentEmail) {
-      filter.studentEmail = req.query.studentEmail.toLowerCase();
+    if (studentEmail) {
+      filter.studentEmail = studentEmail.trim().toLowerCase();
     }
 
-    // populate -> replace roomId with the room's name and location
+    // changed by dayun - filter by status
+    if (status) {
+      if (!BOOKING_STATUSES.includes(status)) {
+        return sendError(res, 400, "Status must be confirmed or cancelled");
+      }
+      filter.status = status;
+    }
+
+    // populate -> replace roomId with the room's name, location and capacity
     const bookings = await Booking.find(filter)
-      .populate("roomId", "name location")
+      .populate("roomId", ROOM_FIELDS)
       .sort({ startTime: 1 });
 
     return res.status(200).json({
       success: true,
-      message: "Bookings retrieved successfully",
+      message: bookings.length > 0 ? "Bookings retrieved successfully" : "No bookings were found",
       count: bookings.length,
       data: bookings,
     });
@@ -84,19 +59,13 @@ export const getBookingById = async (req, res, next) => {
     const { id } = req.params;
 
     if (!mongoose.isValidObjectId(id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid booking ID",
-      });
+      return sendError(res, 400, "Invalid booking ID");
     }
 
-    const booking = await Booking.findById(id).populate("roomId", "name location");
+    const booking = await Booking.findById(id).populate("roomId", ROOM_FIELDS);
 
     if (!booking) {
-      return res.status(404).json({
-        success: false,
-        message: "Booking not found",
-      });
+      return sendError(res, 404, "Booking not found");
     }
 
     return res.status(200).json({
@@ -112,32 +81,25 @@ export const getBookingById = async (req, res, next) => {
 // POST create a new booking
 export const createBooking = async (req, res, next) => {
   try {
-    const { roomId, studentName, studentEmail, startTime, endTime } = req.body;
-
-    if (!roomId || !studentName || !studentEmail || !startTime || !endTime) {
-      return res.status(400).json({
-        success: false,
-        message: "roomId, studentName, studentEmail, startTime, and endTime are required",
-      });
+    // changed by dayun - empty body check + all field checks in one helper
+    if (isEmptyBody(req.body)) {
+      return sendError(res, 400, "Request body is empty");
     }
 
-    const problem = await checkBooking({ roomId, startTime, endTime });
+    const { errors, values } = validateBookingInput(req.body);
+    if (errors.length > 0) {
+      return sendError(res, 400, errors.join(", "), errors);
+    }
+
+    // room must exist + no overlapping confirmed booking
+    const problem = await checkRoomAndOverlap(values);
     if (problem) {
-      return res.status(problem.status).json({
-        success: false,
-        message: problem.message,
-      });
+      return sendError(res, problem.status, problem.message);
     }
 
-    const booking = new Booking({
-      roomId,
-      studentName,
-      studentEmail,
-      startTime,
-      endTime,
-      status: req.body.status || "confirmed",
-    });
+    const booking = new Booking(values);
     const savedBooking = await booking.save();
+    await savedBooking.populate("roomId", ROOM_FIELDS);
 
     return res.status(201).json({
       success: true,
@@ -146,72 +108,59 @@ export const createBooking = async (req, res, next) => {
     });
   } catch (err) {
     if (err.name === "ValidationError") {
-      return res.status(400).json({
-        success: false,
-        message: err.message,
-      });
+      const errors = getValidationMessages(err);
+      return sendError(res, 400, errors.join(", "), errors);
     }
     next(err);
   }
 };
 
-// PUT update a booking
+// PUT update a booking (also used to cancel: status = "cancelled")
 export const updateBooking = async (req, res, next) => {
   try {
     const { id } = req.params;
 
     if (!mongoose.isValidObjectId(id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid booking ID",
-      });
+      return sendError(res, 400, "Invalid booking ID");
     }
 
-    const { roomId, studentName, studentEmail, startTime, endTime, status } = req.body;
-
-    if (!roomId || !studentName || !studentEmail || !startTime || !endTime) {
-      return res.status(400).json({
-        success: false,
-        message: "roomId, studentName, studentEmail, startTime, and endTime are required",
-      });
+    if (isEmptyBody(req.body)) {
+      return sendError(res, 400, "Request body is empty");
     }
 
-    const existing = await Booking.findById(id);
-    if (!existing) {
-      return res.status(404).json({
-        success: false,
-        message: "Booking not found",
-      });
+    const { errors, values } = validateBookingInput(req.body);
+    if (errors.length > 0) {
+      return sendError(res, 400, errors.join(", "), errors);
     }
 
-    // Only check times when the booking will still be confirmed
-    if ((status || "confirmed") === "confirmed") {
-      const problem = await checkBooking({ roomId, startTime, endTime }, id);
-      if (problem) {
-        return res.status(problem.status).json({
-          success: false,
-          message: problem.message,
-        });
-      }
+    const booking = await Booking.findById(id);
+    if (!booking) {
+      return sendError(res, 404, "Booking not found");
     }
 
-    const updatedBooking = await Booking.findByIdAndUpdate(
-      id,
-      { roomId, studentName, studentEmail, startTime, endTime, status: status || "confirmed" },
-      { new: true, runValidators: true }
-    );
+    // changed by dayun
+    // room must exist, and skip THIS booking when checking for overlaps
+    // (cancelled bookings are not checked for overlaps)
+    const problem = await checkRoomAndOverlap(values, id);
+    if (problem) {
+      return sendError(res, problem.status, problem.message);
+    }
+
+    // save() runs every schema validator (including endTime > startTime)
+    booking.set(values);
+    const updatedBooking = await booking.save();
+    await updatedBooking.populate("roomId", ROOM_FIELDS);
 
     return res.status(200).json({
       success: true,
-      message: "Booking updated successfully",
+      message:
+        values.status === "cancelled" ? "Booking cancelled successfully" : "Booking updated successfully",
       data: updatedBooking,
     });
   } catch (err) {
     if (err.name === "ValidationError") {
-      return res.status(400).json({
-        success: false,
-        message: err.message,
-      });
+      const errors = getValidationMessages(err);
+      return sendError(res, 400, errors.join(", "), errors);
     }
     next(err);
   }
@@ -223,19 +172,13 @@ export const deleteBooking = async (req, res, next) => {
     const { id } = req.params;
 
     if (!mongoose.isValidObjectId(id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid booking ID",
-      });
+      return sendError(res, 400, "Invalid booking ID");
     }
 
     const deletedBooking = await Booking.findByIdAndDelete(id);
 
     if (!deletedBooking) {
-      return res.status(404).json({
-        success: false,
-        message: "Booking not found",
-      });
+      return sendError(res, 404, "Booking not found");
     }
 
     return res.status(200).json({

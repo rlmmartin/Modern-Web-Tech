@@ -1,5 +1,9 @@
 import mongoose from "mongoose";
 
+// changed by dayun
+// allowed values for status (also used by the controller and the filters)
+export const BOOKING_STATUSES = ["confirmed", "cancelled"];
+
 // Booking schema - one booking is for one room
 const bookingSchema = new mongoose.Schema(
   {
@@ -11,18 +15,22 @@ const bookingSchema = new mongoose.Schema(
     },
 
     // Who booked it
+    // changed by dayun - added length limits
     studentName: {
       type: String,
       required: [true, "Student name is required"],
       trim: true,
+      minlength: [2, "Student name must be at least 2 characters"],
+      maxlength: [100, "Student name cannot be longer than 100 characters"],
     },
 
+    // changed by dayun - stricter email format
     studentEmail: {
       type: String,
       required: [true, "Student email is required"],
       trim: true,
       lowercase: true,
-      match: [/^\S+@\S+\.\S+$/, "Please enter a valid email"],
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, "Please enter a valid email"],
     },
 
     // When the booking starts and ends
@@ -31,16 +39,25 @@ const bookingSchema = new mongoose.Schema(
       required: [true, "Start time is required"],
     },
 
+    // changed by dayun - end time has to be after the start time
     endTime: {
       type: Date,
       required: [true, "End time is required"],
+      validate: {
+        validator: function (value) {
+          // "this" is the booking document (we always save with .save())
+          if (!this.startTime) return true;
+          return value > this.startTime;
+        },
+        message: "End time must be after start time",
+      },
     },
 
     // A booking is either confirmed or cancelled
     status: {
       type: String,
       enum: {
-        values: ["confirmed", "cancelled"],
+        values: BOOKING_STATUSES,
         message: "Status must be confirmed or cancelled",
       },
       default: "confirmed",
@@ -49,6 +66,10 @@ const bookingSchema = new mongoose.Schema(
   // Adds createdAt and updatedAt automatically
   { timestamps: true }
 );
+
+// changed by dayun
+// makes the overlap check (same room + time range) faster
+bookingSchema.index({ roomId: 1, startTime: 1, endTime: 1 });
 
 // Model name "Booking" -> collection "bookings" in MongoDB
 const Booking = mongoose.model("Booking", bookingSchema);
