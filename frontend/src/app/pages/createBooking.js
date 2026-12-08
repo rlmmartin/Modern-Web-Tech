@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getRooms } from "../APIs/roomApi.js";
 import { createBooking } from "../APIs/bookingApi.js";
+import { toISO, nowInputValue } from "../utils/dateTime.js";
 
 function CreateBooking() {
   const navigate = useNavigate();
@@ -40,7 +41,12 @@ function CreateBooking() {
     e.preventDefault();
 
 try {
-  await createBooking(booking);
+  // changed by dayun - send the times as ISO (UTC) so they don't shift
+  await createBooking({
+    ...booking,
+    startTime: toISO(booking.startTime),
+    endTime: toISO(booking.endTime),
+  });
   alert("Booking created successfully");
   navigate("/bookings");
 } catch (error) {
@@ -89,6 +95,7 @@ try {
         <input
           type="datetime-local"
           name="startTime"
+          min={nowInputValue()}
           value={booking.startTime}
           onChange={handleChange}
           required
@@ -97,6 +104,7 @@ try {
         <input
           type="datetime-local"
           name="endTime"
+          min={booking.startTime || nowInputValue()}
           value={booking.endTime}
           onChange={handleChange}
           required

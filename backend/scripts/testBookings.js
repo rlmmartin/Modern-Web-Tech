@@ -98,6 +98,11 @@ const run = async () => {
     startTime: at("12:00"),
     endTime: at("12:00"),
   }, 400);
+  await send("POST start in the past", "POST", `${BASE_URL}/bookings`, {
+    ...booking,
+    startTime: "2020-01-01T10:00",
+    endTime: "2020-01-01T11:00",
+  }, 400);
   await send("POST invalid status", "POST", `${BASE_URL}/bookings`, { ...booking, status: "pending" }, 400);
 
   console.log("\n--- Overlapping bookings (booking A is 13:00-14:00) ---");
@@ -157,6 +162,7 @@ const run = async () => {
   const cancelled = await send("GET status=cancelled", "GET", `${BASE_URL}/bookings?status=cancelled`, undefined, 200);
   console.log("      all cancelled:", cancelled.data?.every((b) => b.status === "cancelled"));
   await send("GET invalid status filter", "GET", `${BASE_URL}/bookings?status=pending`, undefined, 400);
+  await send("GET studentEmail sent twice", "GET", `${BASE_URL}/bookings?studentEmail=a@b.com&studentEmail=c@d.com`, undefined, 400);
   await send("GET invalid roomId filter", "GET", `${BASE_URL}/bookings?roomId=abc`, undefined, 400);
 
   console.log("\n--- Room with bookings cannot be deleted (Task 1 rule) ---");
