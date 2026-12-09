@@ -1,11 +1,16 @@
 const errorHandler = (err, req, res, next) => {
   console.error("Error:", err.message);
 
-  // changed by raymond
+  // changed by raymond again dec 09
   // provide consistent JSON error responses across the API
-  res.status(err.statusCode || 500).json({
+  const statusCode = err.statusCode || err.status || 500;
+
+  res.status(statusCode).json({
     success: false,
-    message: err.message || "Internal Server Error",
+    message:
+      err instanceof SyntaxError && err.status === 400
+        ? "Malformed JSON request"
+        : err.message || "Internal Server Error",
     path: req.originalUrl,
   });
 };
