@@ -26,6 +26,10 @@ export const getBookings = async (req, res, next) => {
     }
 
     if (studentEmail) {
+      // changed by dayun - ?studentEmail=a&studentEmail=b comes in as an array
+      if (typeof studentEmail !== "string") {
+        return sendError(res, 400, "studentEmail must be a single value");
+      }
       filter.studentEmail = studentEmail.trim().toLowerCase();
     }
 
@@ -89,6 +93,12 @@ export const createBooking = async (req, res, next) => {
     const { errors, values } = validateBookingInput(req.body);
     if (errors.length > 0) {
       return sendError(res, 400, errors.join(", "), errors);
+    }
+
+    // changed by dayun - a new booking can't start in the past
+    // (only checked on create, so old bookings can still be edited or cancelled)
+    if (values.startTime < new Date()) {
+      return sendError(res, 400, "Start time must be in the future");
     }
 
     // room must exist + no overlapping confirmed booking

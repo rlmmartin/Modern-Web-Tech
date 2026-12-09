@@ -32,9 +32,12 @@ function Rooms() {
     try {
       await deleteRoom(id);
       await loadRooms();
-    } catch (error) {
-      console.error(error);
-    }
+
+      // updated dec 09 raymond
+} catch (error) {
+  console.error(error);
+  alert(error.response?.data?.message || "Failed to delete room");
+}
   };
 
   return (

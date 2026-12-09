@@ -47,13 +47,18 @@ const run = async () => {
 
   await send("GET one room", "GET", `${BASE_URL}/${id}`);
 
-  // 3. Update
-  const updated = await send(
-    "PUT update capacity to 8",
-    "PUT",
-    `${BASE_URL}/${id}`,
-    { capacity: 8 }
-  );
+  // 3. Update /// changed by raymond dec 09
+const updated = await send(
+  "PUT update capacity to 8",
+  "PUT",
+  `${BASE_URL}/${id}`,
+  {
+    name: roomA.data.name,
+    location: roomA.data.location,
+    capacity: 8,
+    features: roomA.data.features,
+  }
+);
 
   console.log("new capacity:", updated.data?.capacity);
 

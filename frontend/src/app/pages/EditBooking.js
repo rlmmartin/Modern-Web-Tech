@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getBookingById, updateBooking } from "../APIs/bookingApi.js";
 import { getRooms } from "../APIs/roomApi.js";
+import { toInputValue, toISO } from "../utils/dateTime.js";
 
 function EditBooking() {
   const { id } = useParams();
@@ -30,14 +31,16 @@ function EditBooking() {
           roomId: data.roomId?._id || data.roomId,
           studentName: data.studentName,
           studentEmail: data.studentEmail,
-          startTime: data.startTime.slice(0, 16),
-          endTime: data.endTime.slice(0, 16),
+          // changed by dayun - show the booking in local time (not UTC)
+          startTime: toInputValue(data.startTime),
+          endTime: toInputValue(data.endTime),
           status: data.status,
         });
 
         setRooms(roomRes.data.data);
       } catch (error) {
         console.error("Error loading booking:", error);
+        alert(error.response?.data?.message || "Failed to load booking");
       }
     };
 
@@ -55,14 +58,20 @@ function EditBooking() {
     e.preventDefault();
 
     try {
-      await updateBooking(id, booking);
+      // changed by dayun - send the times as ISO (UTC) so they don't shift
+      await updateBooking(id, {
+        ...booking,
+        startTime: toISO(booking.startTime),
+        endTime: toISO(booking.endTime),
+      });
 
       alert("Booking updated successfully");
 
       navigate("/bookings");
     } catch (error) {
       console.error("Error updating booking:", error);
-      alert("Failed to update booking");
+      // changed by dayun - show the real reason from the API (400 / 404 / 409)
+      alert(error.response?.data?.message || "Failed to update booking");
     }
   };
 

@@ -34,6 +34,7 @@ function Bookings() {
       await loadBookings();
     } catch (error) {
       console.error("Error deleting booking:", error);
+      alert(error.response?.data?.message || "Failed to delete booking");
     }
   };
 
