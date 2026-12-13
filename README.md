@@ -120,18 +120,14 @@ Run with the server on: `node scripts/testBookings.js`
 ---
 
 ## Frontend (Ramone Mitchell-Mckoy – n01764982)
-_TODO: Ramone, add your features here._
--Frontend User Interface/Navbar design(`global.css`)
--API implementation
--Page design for endpoints
----
+_TODO: Ramone, add your features here.
 
 ## Team Contributions
 | Member | Student ID | Responsible for |
 |---|---|---|
 | Raymond Martin | n01748807 | Phase 1 and 2 --- Node.js and Express backend setup, Room CRUD API, Room model validation, Room creation and update validation, Room deletion protection, centralized error handling, Room API tests, and final integration testing.|
 | Dayun Yu | n01761548 | Booking model, Booking CRUD API, booking validation & overlap rules, booking tests, booking time zone fix |
-| Ramone Mitchell-Mckoy | n01764982 |Frontend UI/UX design, API connection to backend
+| Ramone Mitchell-Mckoy | n01764982 |Frontend User Interface/Navbar design(`global.css`),Page design for endpoints, API connection to backend
 
 ## Future Enhancements
 - Student login (JWT) so students can only edit their own bookings
